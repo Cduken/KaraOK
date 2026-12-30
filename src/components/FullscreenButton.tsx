@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Maximize, Minimize } from "lucide-react";
 
-export default function FullscreenButton() {
+export default function FullScreenButton() {
   const [full, setFull] = useState(!!document.fullscreenElement);
 
   useEffect(() => {
