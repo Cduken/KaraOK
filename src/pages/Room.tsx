@@ -51,7 +51,7 @@ export default function Room({ code, me, onLeave }: { code: string; me: Member; 
       <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(300px,380px)] lg:items-start lg:gap-6">
         <div className="contents lg:block lg:min-w-0">
           <section className="z-10 bg-ink [@media(min-height:600px)]:max-lg:sticky [@media(min-height:600px)]:max-lg:top-0">
-            {cur ? <Player key={cur.id} videoId={cur.code} playing={room.playing} onEnded={() => { if (host) send("next"); }} />
+            {cur ? <Player key={cur.id} syncId={cur.id} host={host} videoId={cur.code} playing={room.playing} onEnded={() => { if (host) send("next"); }} />
               : <div className="grid aspect-video w-full place-items-center border-y-2 border-paper/15 bg-black/30 p-6 text-center"><div><p className="font-display text-3xl font-extrabold text-sun sm:text-5xl">Waiting for the next song</p><p className="mt-2 text-paper/70">Reserve one from the songbook.</p></div></div>}
             <div className="flex items-center gap-2 px-3 py-2 lg:px-0">
               <div className="min-w-0 flex-1">

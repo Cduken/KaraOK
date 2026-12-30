@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-const db = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY);
+export const db = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY);
 export type Song = { code: string; title: string; artist: string };
 export type Member = { id: string; name: string };
 export type Entry = Song & { id: string; by: Member };
