@@ -1,0 +1,6 @@
+@import "tailwindcss";
+@theme { --color-ink:#12142b; --color-paper:#f4f0e3; --color-sun:#ffd23f; --color-chili:#d9342b; --font-sans:"Barlow",sans-serif; --font-display:"Barlow Condensed",sans-serif; }
+body { @apply bg-ink text-paper font-sans antialiased; }
+button:not(:disabled) { cursor:pointer; }
+:focus-visible { outline:3px solid var(--color-sun); outline-offset:2px; }
+@media (prefers-reduced-motion: reduce) { * { animation:none!important; transition:none!important; } }
