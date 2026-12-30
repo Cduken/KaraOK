@@ -3,7 +3,7 @@ import { Toaster } from "sonner";
 import Landing from "./pages/Landing";
 import Room from "./pages/Room";
 import type { Member } from "./lib/room";
-import FullscreenButton from "./components/FullScreenButton";
+import FullScreenButton from "./components/FullScreenButton";
 
 export default function App() {
   const [path, setPath] = useState(location.pathname);
@@ -20,7 +20,7 @@ export default function App() {
     {code && me
       ? <Room key={code} code={code} me={me} onLeave={() => { sessionStorage.removeItem(`me:${code}`); go("/"); }} />
       : <Landing key={path} invite={code} onEnter={(c, m) => { sessionStorage.setItem(`me:${c}`, JSON.stringify(m)); go(`/room/${c}`); }} />}
-      <FullscreenButton />
+      <FullScreenButton />
     <Toaster theme="dark" position="top-center" />
   </>);
 }
