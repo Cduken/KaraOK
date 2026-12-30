@@ -107,7 +107,7 @@ export default function Room({
   const show = (t: typeof tab) => (tab === t ? "block" : "hidden lg:block");
 
   return (
-    <div className="mx-auto max-w-[1400px] pb-24 lg:px-6 lg:pb-8">
+    <div className="mx-auto max-w-350 pb-24 lg:px-6 lg:pb-8">
       {!online && (
         <p role="status" className="flex gap-2 bg-chili p-3 text-white">
           <WifiOff />
