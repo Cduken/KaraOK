@@ -1,7 +1,5 @@
 import { useEffect, useState } from "react";
 import {
-  ChevronDown,
-  ChevronUp,
   Check,
   Copy,
   Plus,
@@ -12,12 +10,12 @@ import {
   Pause,
   Play,
   SkipForward,
-  Trash2,
   WifiOff,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import QueueList from "@/components/QueueList";
 import MicButton from "@/components/MicButton";
 import Player from "@/components/Player";
 import { recommend, searchSongs } from "@/lib/youtube";
@@ -121,6 +119,19 @@ export default function Room({
         if (error) toast.error(error.message);
         else setRoom(data);
       });
+  const moveSong = (from: number, to: number) => {
+    const queue = [...room.queue];
+    const [song] = queue.splice(from, 1);
+    queue.splice(to, 0, song);
+    setRoom({ ...room, queue }); // show the new order right away
+    db.rpc("reorder_song", { p_code: code, p_id: song.id, p_to: to }).then(
+      ({ data, error }) => {
+        if (!error) return setRoom(data);
+        toast.error(error.message);
+        setRoom(room);
+      },
+    );
+  };
   const reserve = (song: Song) => {
     setPending((p) => [...p, song.code]);
     act(code, "reserve", song)
@@ -382,69 +393,15 @@ export default function Room({
         <aside className="px-3 pt-3 lg:sticky lg:top-21 lg:px-0 lg:pt-0">
           <section className={show("queue")}>
             <h2 className={head}>Up next</h2>
-            <ol className="lg:max-h-[50dvh] lg:overflow-y-auto">
-              {room.queue.map((e, i) => (
-                <li
-                  key={e.id}
-                  className="flex items-center gap-3 border-b border-paper/15 py-3"
-                >
-                  <span className="font-display w-7 text-3xl font-extrabold text-sun">
-                    {i + 1}
-                  </span>
-                  <button
-                    disabled={!can("skip")}
-                    onClick={() => queueAction("play_now", { id: e.id })}
-                    aria-label={`Play ${e.title} now`}
-                    className="min-h-11 min-w-0 flex-1 text-left enabled:hover:text-sun disabled:cursor-default"
-                  >
-                    <p className="line-clamp-2 leading-tight font-bold">
-                      {e.title}
-                    </p>
-                    <p className="truncate text-sm text-paper/65">{e.artist}</p>
-                    <p className="text-sm text-paper/65">
-                      Reserved by {e.by.name}
-                      {can("skip") && ". Tap to play"}
-                    </p>
-                  </button>
-                  {can("reorder") && (
-                    <div className="grid gap-1">
-                      <Button
-                        variant="secondary"
-                        className="px-3"
-                        disabled={i === 0}
-                        aria-label={`Move ${e.title} up`}
-                        onClick={() =>
-                          queueAction("move", { id: e.id, dir: -1 })
-                        }
-                      >
-                        <ChevronUp size={16} />
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        className="px-3"
-                        disabled={i === room.queue.length - 1}
-                        aria-label={`Move ${e.title} down`}
-                        onClick={() =>
-                          queueAction("move", { id: e.id, dir: 1 })
-                        }
-                      >
-                        <ChevronDown size={16} />
-                      </Button>
-                    </div>
-                  )}
-                  {can("remove") && (
-                    <Button
-                      variant="secondary"
-                      className="px-3"
-                      aria-label={`Remove ${e.title}`}
-                      onClick={() => queueAction("remove", { id: e.id })}
-                    >
-                      <Trash2 size={16} />
-                    </Button>
-                  )}
-                </li>
-              ))}
-            </ol>
+            <QueueList
+              songs={room.queue}
+              canReorder={can("reorder")}
+              canSkip={can("skip")}
+              canRemove={can("remove")}
+              onMove={moveSong}
+              onPlay={(id) => queueAction("play_now", { id })}
+              onRemove={(id) => queueAction("remove", { id })}
+            />
             {!room.queue.length && (
               <p className="py-3 text-paper/65">No reserved songs yet.</p>
             )}
