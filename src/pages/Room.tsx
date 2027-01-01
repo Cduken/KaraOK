@@ -19,6 +19,7 @@ import { recommend, searchSongs } from "@/lib/youtube";
 import { cn } from "@/lib/utils";
 import {
   act,
+  db,
   subscribe,
   type Member,
   type Room as R,
@@ -107,7 +108,7 @@ export default function Room({
   const show = (t: typeof tab) => (tab === t ? "block" : "hidden lg:block");
 
   return (
-    <div className="mx-auto max-w-350 pb-24 lg:px-6 lg:pb-8">
+    <div className="mx-auto max-w-[1400px] pb-24 lg:px-6 lg:pb-8">
       {!online && (
         <p role="status" className="flex gap-2 bg-chili p-3 text-white">
           <WifiOff />
@@ -151,6 +152,7 @@ export default function Room({
             {cur ? (
               <Player
                 key={cur.id}
+                code={code}
                 syncId={cur.id}
                 host={host}
                 videoId={cur.code}
@@ -182,24 +184,31 @@ export default function Room({
                   </p>
                 )}
               </div>
+              <Button
+                disabled={!cur}
+                aria-label={room.playing ? "Pause" : "Play"}
+                onClick={() =>
+                  db
+                    .rpc("set_playing", {
+                      p_code: code,
+                      p_playing: !room.playing,
+                    })
+                    .then(({ error }) => {
+                      if (error) toast.error(error.message);
+                    })
+                }
+              >
+                {room.playing ? <Pause size={18} /> : <Play size={18} />}
+              </Button>
               {host && (
-                <>
-                  <Button
-                    disabled={!cur}
-                    aria-label={room.playing ? "Pause" : "Play"}
-                    onClick={() => send("toggle")}
-                  >
-                    {room.playing ? <Pause size={18} /> : <Play size={18} />}
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    disabled={!cur}
-                    aria-label="Next song"
-                    onClick={() => send("next")}
-                  >
-                    <SkipForward size={18} />
-                  </Button>
-                </>
+                <Button
+                  variant="secondary"
+                  disabled={!cur}
+                  aria-label="Next song"
+                  onClick={() => send("next")}
+                >
+                  <SkipForward size={18} />
+                </Button>
               )}
             </div>
           </section>
@@ -223,7 +232,10 @@ export default function Room({
                 aria-label="Search songs"
                 placeholder="Song title or artist"
                 value={q}
-                onChange={(e) => setQ(e.target.value)}
+                onChange={(e) => {
+                  setQ(e.target.value);
+                  if (!e.target.value.trim()) setResults(null);
+                }}
               />
               <Button
                 className="bg-ink text-paper hover:bg-ink/85"
