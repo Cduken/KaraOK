@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 import {
+  ChevronDown,
+  ChevronUp,
+  Check,
   Copy,
+  Plus,
   ListMusic,
   LogOut,
   Search,
@@ -14,6 +18,7 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import MicButton from "@/components/MicButton";
 import Player from "@/components/Player";
 import { recommend, searchSongs } from "@/lib/youtube";
 import { cn } from "@/lib/utils";
@@ -26,6 +31,15 @@ import {
   type Song,
 } from "@/lib/room";
 
+const PERMS = [
+  ["play", "Play/pause"],
+  ["skip", "Skip and play now"],
+  ["reorder", "Reorder"],
+  ["remove", "Remove"],
+] as const;
+type Perm = (typeof PERMS)[number][0];
+type RoomState = R & { perms?: Record<string, Partial<Record<Perm, boolean>>> };
+
 const head = "font-display mb-2 text-2xl font-extrabold";
 
 export default function Room({
@@ -37,7 +51,7 @@ export default function Room({
   me: Member;
   onLeave: () => void;
 }) {
-  const [room, setRoom] = useState<R | null>(null);
+  const [room, setRoom] = useState<RoomState | null>(null);
   const [results, setResults] = useState<Song[] | null>(null),
     [searching, setSearching] = useState(false);
   const [q, setQ] = useState(""),
@@ -58,6 +72,8 @@ export default function Room({
     };
   }, [code]);
   const host = room?.hostId === me.id;
+  const [pending, setPending] = useState<string[]>([]),
+    [justAdded, setJustAdded] = useState("");
   const [recs, setRecs] = useState<Song[]>([]);
   const playingId = room?.current?.code,
     loaded = !!room;
@@ -90,15 +106,35 @@ export default function Room({
       </div>
     );
 
-  const reserve = (s: Song) =>
-    act(code, "reserve", s).then((r) => {
-      setRoom(r);
-      toast.success(`Reserved ${s.title}`);
-    }, fail);
-  const search = () => {
-    if (!q.trim() || searching) return;
+  // Host can do everything. Others start with play/pause only.
+  const allowed = (id: string, perm: Perm) =>
+    room.perms?.[id]?.[perm] ?? perm === "play";
+  const can = (perm: Perm) => host || allowed(me.id, perm);
+  const queueAction = (action: string, payload: object) =>
+    db
+      .rpc("queue_action", {
+        p_code: code,
+        p_action: action,
+        p_payload: payload,
+      })
+      .then(({ data, error }) => {
+        if (error) toast.error(error.message);
+        else setRoom(data);
+      });
+  const reserve = (song: Song) => {
+    setPending((p) => [...p, song.code]);
+    act(code, "reserve", song)
+      .then((r) => {
+        setRoom(r);
+        setJustAdded(song.code);
+        toast.success(`Reserved ${song.title}`);
+      }, fail)
+      .finally(() => setPending((p) => p.filter((c) => c !== song.code)));
+  };
+  const search = (text = q) => {
+    if (!text.trim() || searching) return;
     setSearching(true);
-    searchSongs(q)
+    searchSongs(text)
       .then(setResults, fail)
       .finally(() => setSearching(false));
   };
@@ -115,9 +151,10 @@ export default function Room({
           You're offline. Reconnecting…
         </p>
       )}
-      <header className="flex items-center gap-2 px-3 py-3 lg:px-0">
+      <header className="sticky top-0 z-20 flex h-17 items-center gap-2 bg-ink px-3 lg:px-0">
         <p className="font-display text-2xl font-extrabold">
-          Kara<span className="ml-0.5 rounded bg-sun px-1 text-ink">OK</span>
+          Kara
+          <span className="ml-0.5 rounded bg-sun px-1 text-ink">OYeah!</span>
         </p>
         <p className="hidden min-w-0 truncate text-paper/70 sm:block">
           {hostName}'s room, {room.members.length} online
@@ -148,13 +185,14 @@ export default function Room({
 
       <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(300px,380px)] lg:items-start lg:gap-6">
         <div className="contents lg:block lg:min-w-0">
-          <section className="z-10 bg-ink [@media(min-height:600px)]:max-lg:sticky [@media(min-height:600px)]:max-lg:top-0">
+          <section className="z-10 bg-ink [@media(min-height:600px)]:max-lg:sticky [@media(min-height:600px)]:max-lg:top-17">
             {cur ? (
               <Player
                 key={cur.id}
                 code={code}
                 syncId={cur.id}
                 host={host}
+                canControl={can("play")}
                 videoId={cur.code}
                 playing={room.playing}
                 onEnded={() => {
@@ -185,7 +223,7 @@ export default function Room({
                 )}
               </div>
               <Button
-                disabled={!cur}
+                disabled={!cur || !can("play")}
                 aria-label={room.playing ? "Pause" : "Play"}
                 onClick={() =>
                   db
@@ -200,12 +238,12 @@ export default function Room({
               >
                 {room.playing ? <Pause size={18} /> : <Play size={18} />}
               </Button>
-              {host && (
+              {can("skip") && (
                 <Button
                   variant="secondary"
                   disabled={!cur}
                   aria-label="Next song"
-                  onClick={() => send("next")}
+                  onClick={() => queueAction("next", { current: cur?.id })}
                 >
                   <SkipForward size={18} />
                 </Button>
@@ -237,6 +275,12 @@ export default function Room({
                   if (!e.target.value.trim()) setResults(null);
                 }}
               />
+              <MicButton
+                onText={(text) => {
+                  setQ(text);
+                  search(text);
+                }}
+              />
               <Button
                 className="bg-ink text-paper hover:bg-ink/85"
                 disabled={searching}
@@ -260,37 +304,70 @@ export default function Room({
                 <h3 className="mt-3 font-bold">Recommended for you</h3>
               )
             )}
-            <ul className="mt-2 xl:grid xl:grid-cols-2 xl:gap-x-6">
+            <ul className="mt-2 2xl:grid 2xl:grid-cols-2 2xl:gap-x-6">
               {searching && (
                 <li role="status" className="py-4">
                   Searching…
                 </li>
               )}
-              {(results ?? recs).map((s) => (
-                <li
-                  key={s.code}
-                  className="flex items-center gap-3 border-b border-dashed border-ink/25 py-3"
-                >
-                  <img
-                    src={`https://i.ytimg.com/vi/${s.code}/mqdefault.jpg`}
-                    alt=""
-                    className="h-12 w-20 shrink-0 rounded object-cover"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="line-clamp-2 leading-tight font-bold">
-                      {s.title}
-                    </p>
-                    <p className="truncate text-sm text-ink/65">{s.artist}</p>
-                  </div>
-                  <Button
-                    variant="secondary"
-                    className="text-chili"
-                    onClick={() => reserve(s)}
+              {(results ?? recs).map((s) => {
+                const same = [cur, ...room.queue].filter(
+                  (e) => e?.code === s.code,
+                );
+                const mine = same.some((e) => e?.by.id === me.id);
+                const label = mine
+                  ? "Reserved by you"
+                  : same[0]
+                    ? `Reserved by ${same[0].by.name}`
+                    : "";
+                return (
+                  <li
+                    key={s.code}
+                    className={cn(
+                      "flex items-start gap-3 rounded-md border-b border-dashed border-ink/25 px-1 py-3 transition-transform hover:translate-x-1",
+                      justAdded === s.code &&
+                        mine &&
+                        "animate-[flash_1.2s_ease-out]",
+                    )}
                   >
-                    Reserve
-                  </Button>
-                </li>
-              ))}
+                    <img
+                      src={`https://i.ytimg.com/vi/${s.code}/mqdefault.jpg`}
+                      alt=""
+                      className="h-11 w-16 shrink-0 rounded object-cover"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="leading-tight font-bold break-words">
+                        {s.title}
+                      </p>
+                      <p className="text-sm text-ink/65">{s.artist}</p>
+                      {label && (
+                        <p className="mt-1 inline-block rounded bg-ink px-2 text-sm font-bold text-sun">
+                          {label}
+                        </p>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={mine || pending.includes(s.code)}
+                      onClick={() => reserve(s)}
+                      aria-label={
+                        mine
+                          ? `${s.title} already reserved`
+                          : `Reserve ${s.title}`
+                      }
+                      title={mine ? "Already reserved" : "Reserve"}
+                      className={cn(
+                        "grid size-11 shrink-0 place-items-center self-center rounded-full border-2 transition hover:scale-110 active:scale-90 disabled:hover:scale-100",
+                        mine
+                          ? "animate-[pop_.4s_ease-out] border-emerald-700 bg-emerald-700 text-white"
+                          : "border-chili text-chili hover:bg-chili hover:text-white disabled:opacity-40",
+                      )}
+                    >
+                      {mine ? <Check size={20} /> : <Plus size={20} />}
+                    </button>
+                  </li>
+                );
+              })}
               {!searching && !(results ?? recs).length && (
                 <li className="py-4 text-ink/65">
                   {results
@@ -302,7 +379,7 @@ export default function Room({
           </section>
         </div>
 
-        <aside className="px-3 pt-3 lg:sticky lg:top-4 lg:px-0 lg:pt-0">
+        <aside className="px-3 pt-3 lg:sticky lg:top-21 lg:px-0 lg:pt-0">
           <section className={show("queue")}>
             <h2 className={head}>Up next</h2>
             <ol className="lg:max-h-[50dvh] lg:overflow-y-auto">
@@ -314,21 +391,53 @@ export default function Room({
                   <span className="font-display w-7 text-3xl font-extrabold text-sun">
                     {i + 1}
                   </span>
-                  <div className="min-w-0 flex-1">
+                  <button
+                    disabled={!can("skip")}
+                    onClick={() => queueAction("play_now", { id: e.id })}
+                    aria-label={`Play ${e.title} now`}
+                    className="min-h-11 min-w-0 flex-1 text-left enabled:hover:text-sun disabled:cursor-default"
+                  >
                     <p className="line-clamp-2 leading-tight font-bold">
                       {e.title}
                     </p>
                     <p className="truncate text-sm text-paper/65">{e.artist}</p>
                     <p className="text-sm text-paper/65">
                       Reserved by {e.by.name}
+                      {can("skip") && ". Tap to play"}
                     </p>
-                  </div>
-                  {host && (
+                  </button>
+                  {can("reorder") && (
+                    <div className="grid gap-1">
+                      <Button
+                        variant="secondary"
+                        className="px-3"
+                        disabled={i === 0}
+                        aria-label={`Move ${e.title} up`}
+                        onClick={() =>
+                          queueAction("move", { id: e.id, dir: -1 })
+                        }
+                      >
+                        <ChevronUp size={16} />
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        className="px-3"
+                        disabled={i === room.queue.length - 1}
+                        aria-label={`Move ${e.title} down`}
+                        onClick={() =>
+                          queueAction("move", { id: e.id, dir: 1 })
+                        }
+                      >
+                        <ChevronDown size={16} />
+                      </Button>
+                    </div>
+                  )}
+                  {can("remove") && (
                     <Button
                       variant="secondary"
                       className="px-3"
                       aria-label={`Remove ${e.title}`}
-                      onClick={() => send("remove", { id: e.id })}
+                      onClick={() => queueAction("remove", { id: e.id })}
                     >
                       <Trash2 size={16} />
                     </Button>
@@ -347,7 +456,7 @@ export default function Room({
                 <li
                   key={m.id}
                   className={cn(
-                    "flex items-center gap-3 rounded-md px-2 py-2",
+                    "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md px-2 py-2",
                     cur?.by.id === m.id && "bg-sun text-ink",
                   )}
                 >
@@ -366,6 +475,35 @@ export default function Room({
                       .filter(Boolean)
                       .join(", ")}
                   </span>
+                  {host && m.id !== room.hostId && (
+                    <div className="flex w-full flex-wrap gap-2">
+                      {PERMS.map(([perm, label]) => {
+                        const on = allowed(m.id, perm);
+                        return (
+                          <button
+                            key={perm}
+                            aria-pressed={on}
+                            onClick={() =>
+                              queueAction("grant", {
+                                member: m.id,
+                                perm,
+                                value: !on,
+                              })
+                            }
+                            className={cn(
+                              "min-h-11 rounded-md border-2 px-3 text-sm font-bold",
+                              on
+                                ? "border-sun bg-sun text-ink"
+                                : "border-current/30",
+                            )}
+                          >
+                            {on ? "✓ " : ""}
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
