@@ -16,7 +16,9 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import QueueList from "@/components/QueueList";
+import Scoring from "@/components/Scoring";
 import MicButton from "@/components/MicButton";
+import { Switch } from "@/components/ui/switch";
 import Player from "@/components/Player";
 import { recommend, searchSongs } from "@/lib/youtube";
 import { cn } from "@/lib/utils";
@@ -36,7 +38,10 @@ const PERMS = [
   ["remove", "Remove"],
 ] as const;
 type Perm = (typeof PERMS)[number][0];
-type RoomState = R & { perms?: Record<string, Partial<Record<Perm, boolean>>> };
+type RoomState = R & {
+  scoring?: boolean;
+  perms?: Record<string, Partial<Record<Perm, boolean>>>;
+};
 
 const head = "font-display mb-2 text-2xl font-extrabold";
 
@@ -67,6 +72,23 @@ export default function Room({
       off();
       removeEventListener("online", net);
       removeEventListener("offline", net);
+    };
+  }, [code]);
+  // Keeps the room alive; leaves if the server has closed it.
+  useEffect(() => {
+    const ping = () =>
+      db.rpc("ping_room", { p_code: code }).then(({ data }) => {
+        if (data === false) {
+          toast.info("This room has closed.");
+          onLeave();
+        }
+      });
+    ping();
+    const timer = setInterval(ping, 60_000);
+    document.addEventListener("visibilitychange", ping);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", ping);
     };
   }, [code]);
   const host = room?.hostId === me.id;
@@ -262,6 +284,15 @@ export default function Room({
             </div>
           </section>
 
+          <Scoring
+            code={code}
+            current={cur}
+            meId={me.id}
+            host={host}
+            enabled={!!room.scoring}
+            playing={room.playing}
+          />
+
           <section
             className={cn(
               "m-3 rounded-lg bg-paper p-4 text-ink lg:mx-0",
@@ -433,32 +464,17 @@ export default function Room({
                       .join(", ")}
                   </span>
                   {host && m.id !== room.hostId && (
-                    <div className="flex w-full flex-wrap gap-2">
-                      {PERMS.map(([perm, label]) => {
-                        const on = allowed(m.id, perm);
-                        return (
-                          <button
-                            key={perm}
-                            aria-pressed={on}
-                            onClick={() =>
-                              queueAction("grant", {
-                                member: m.id,
-                                perm,
-                                value: !on,
-                              })
-                            }
-                            className={cn(
-                              "min-h-11 rounded-md border-2 px-3 text-sm font-bold",
-                              on
-                                ? "border-sun bg-sun text-ink"
-                                : "border-current/30",
-                            )}
-                          >
-                            {on ? "✓ " : ""}
-                            {label}
-                          </button>
-                        );
-                      })}
+                    <div className="grid w-full gap-x-6 pl-5 sm:grid-cols-2 lg:grid-cols-1">
+                      {PERMS.map(([perm, label]) => (
+                        <Switch
+                          key={perm}
+                          label={label}
+                          checked={allowed(m.id, perm)}
+                          onChange={(value) =>
+                            queueAction("grant", { member: m.id, perm, value })
+                          }
+                        />
+                      ))}
                     </div>
                   )}
                 </li>
